@@ -96,8 +96,8 @@ that don't apply)*
   - **<Other collaborator> (pending):** ___ — fill in on their next
     pull. If a collaborator is idle and the user authorises proceeding
     without their ack, note that here per
-    [`coordination/branch-protocol.md §7`](branch-protocol.md) "own
-    the cleanup" pattern.
+    [`COLLABORATION.md §8`](../COLLABORATION.md) "own the cleanup"
+    pattern.
 
 ---
 
@@ -137,8 +137,8 @@ new design docs + marker update + lock release).
   sprint-active lock so the user / other collaborator can ack OOB.
 - The actual kickoff ceremony then takes the lock, fills §3 with
   acks, and produces §4 as the atomic "resolutions locked" table —
-  often in a single commit block per the branch-protocol §5
-  "Kickoff" checklist.
+  often in a single commit block per the kickoff steps in
+  [`sprint-process.md`](sprint-process.md).
 
 **What goes in §2 vs §3 vs §4:**
 
@@ -166,9 +166,8 @@ new design docs + marker update + lock release).
 
 **Sister documents:**
 
-- [`branch-protocol.md`](branch-protocol.md) — `sprint-active.lock`
-  semantics + the kickoff/exit checklists.
-- [`COLLABORATION.md`](../COLLABORATION.md) — git + marker rules.
+- [`COLLABORATION.md §6`](../COLLABORATION.md) — the sprint lock.
+- [`_dor-lite.md`](_dor-lite.md) — the short version for normal sprints.
 - [`ROADMAP.md`](../ROADMAP.md) — per-sprint DoR / DoD definitions
   (§1 of this template checks against that).
 - [`sprint-process.md`](sprint-process.md) — cadence + hygiene checklist.

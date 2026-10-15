@@ -1,4 +1,9 @@
-# PR review protocol — the cron-scheduled review bot
+# Optional — the cron-scheduled PR review bot
+
+> **Off by default.** Lean v2 reviews with `/code-review` before a flush and needs a human approval only for
+> human-only files (`COLLABORATION.md §3`). Set this bot up only when PRs regularly sit waiting for review — two
+> or more collaborators active and opening PRs. Each run costs a claude.ai routine execution (every 30 min = 48
+> a day per user), so delete it again when it has nothing to do.
 
 What the scheduled review-bot Claude does when it wakes up. The bot is a remote Claude routine that runs
 against `{{REPO}}` on a cron schedule (default: every 30 min). Its job: keep the open-PR queue from piling up
@@ -6,9 +11,8 @@ between human work sessions.
 
 ## Why this exists
 
-The default flush path is a direct FF-push to `main` ([`starter-prompt.md` Step 5 Path A](starter-prompt.md)).
-That works for typed-and-green code, but governance files, ADRs, schema migrations and broad refactors go
-through [Path B](starter-prompt.md) (a PR). PRs need someone to review and process them — otherwise the queue
+The default flush path is a fast-forward of `main` (`session.sh flush`). Human-only files and `flush --pr`
+changes go through a PR instead ([`COLLABORATION.md §3`](../../COLLABORATION.md)). PRs need someone to review and process them — otherwise the queue
 grows and either work stalls or gets merged sloppily.
 
 The bot is that someone for the routine cases. It does NOT replace human review for the high-risk classes
@@ -22,8 +26,7 @@ The bot runs **per Claude user**, not globally — scheduled routines live on ea
 (one collaborator's routines are invisible to the other). Each collaborator spawns their own on their first
 session.
 
-- **One bot per user is the rule.** Each session checks idempotently
-  ([`starter-prompt.md` Step 3](starter-prompt.md)) before creating one.
+- **One bot per user is the rule.** Check `/schedule list` before creating one.
 - **Two bots at once** (one per user) is acceptable but wasteful. The race handling in
   [§Failure modes](#failure-modes-the-bot-must-tolerate) prevents double merges and corrupted state — the
   loser of any race aborts cleanly. Duplicate review comments are possible but harmless.
@@ -41,7 +44,7 @@ When a session finds no bot for this user, it creates one with this configuratio
 
   ```
   Wake up against https://github.com/{{REPO}}. Read
-  coordination/pr-review-protocol.md on main and follow its per-PR
+  coordination/optional/pr-review-bot.md on main and follow its per-PR
   decision tree for every open PR (drafts excluded).
 
   On first run only, create labels needs-human, ci-failing,
@@ -51,7 +54,7 @@ When a session finds no bot for this user, it creates one with this configuratio
   flagged for human / waiting on CI.
   ```
 
-If remote claude.ai is unreachable when a session tries, it skips silently — the next session retries.
+If claude.ai routines aren't available where you are (a chat bridge, offline), set it up later from a claude.ai session.
 
 ## Per-PR decision tree
 
@@ -82,11 +85,8 @@ For each open PR (drafts excluded):
 The bot may **comment** on PRs touching these but **never auto-merges** them. They steer the project's
 workflow, engineering bar or committed architecture — a human eyeball is mandatory:
 
-- `CLAUDE.md`, `COLLABORATION.md`
-- `coordination/CLAUDE-collab.md`, `coordination/starter-prompt.md`, `coordination/branch-protocol.md`,
-  `coordination/pr-review-protocol.md` (this file), `coordination/sprint-process.md`
-{{HUMAN_ONLY_EXTRA}}- Any new file under `{{ADR_DIR}}/`
-- Any new migration under `{{MIGRATIONS_DIR}}`
+- Every path matching the `HUMAN_ONLY` globs in `coordination/collab.conf` (the same list `session.sh flush`
+  enforces), and this file.
 
 For those PRs the bot posts its findings and applies `needs-human`. Merge stays manual.
 

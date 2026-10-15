@@ -1,8 +1,8 @@
 # Critical review — how efficient is the Oathtide collaboration model?
 
 Measured on `Juniiya/Oathtide` (full history, 673 commits, 2026-05-22 → 2026-07-01) and the live local checkout,
-2026-10-15. The template in this repo is the **faithful** extraction (with the bugs below fixed); this file is
-the case for a leaner v2. Nothing here is applied yet.
+2026-10-15. v1 of this template (`7e6cca2`) was the faithful extraction with the bugs below fixed. **Lean v2 —
+every change in the last table — is now built into the template** (Oathtide itself is unchanged).
 
 ## What works — keep it
 
@@ -57,18 +57,19 @@ lies is worse than none.
 **E7 — Heavy sprint paperwork for a two-person team.** DoR proposals ran 11–18 KB each. The acks block and the
 §4 resolutions table are the valuable part; the long debate prose mostly restates the spec.
 
-## Proposed lean v2 — not applied, your call
+## Lean v2 — applied (2026-10-15)
 
-| # | Change | Kills | Expected effect |
-|---|---|---|---|
-| V1 | **`scripts/collab/session.sh start <slug> · flush · end · status`** — does Steps 1/2/5 and the safe prune; `end` also deletes stale local/remote session branches and worktrees. | E3, B1, B2, E5 | Starter prompt ~10 KB → ~1.5 KB; zero leftovers; same commands for everyone. |
-| V2 | **The branch *is* the marker.** Live sessions = remote `*/*` branches (`status` shows name, age, last commit subject); "now working on" = the branch's latest commit subject or a draft PR title. No marker files on `main`. | E1, E5 | ~40% fewer commits; nothing to clean up. |
-| V3 | **Solo mode.** One active collaborator → Path A for everything except human-only files; those wait in a PR for the other human's ack (or the owner's `ack`). Drop the cron bot unless someone actually runs it. Optional: run `/code-review` locally before merging a PR and paste the verdict into the PR body. | E2 | No PR ceremony without a reviewer; a real review where it matters. |
-| V4 | **One home per rule**: humans read `COLLABORATION.md`, Claude reads `CLAUDE-collab.md`; the starter prompt points, never restates. | E6 | No drift. |
-| V5 | **Context budget**: ROADMAP status ≤ 20 lines and `CONTEXT.md` as an index, compacted by the lock-holder at every sprint exit (history moves to the sprint's own section / an archive). "Append-only" applies to the decisions-log table only. | E4 | Session-start reading roughly halved. |
-| V6 | **A SessionStart hook** that prints `session.sh status` + open `blocker`/`urgent`/`needs-human` issues + lock state. | E3 | The "glance at the others" step costs no reasoning. |
-| V7 | **Person files → handoff notes in the PR / branch.** Keep a person file only for multi-day absences. | E5 | One fewer place to keep in sync. |
-| V8 | **DoR-lite** for normal sprints: §1 checklist + one-line debates + §3 acks + §4 resolutions; the full template only at milestone kickoffs. | E7 | Kickoff prep in minutes. |
+| # | Change | Kills | Where it lives now | Measured in the test |
+|---|---|---|---|---|
+| V1 | **`session.sh start · note · save · status · flush · end · cleanup · lock`** — every mechanical step, including the safe prune, the FF retry loop and leftover cleanup. | E3, B1, B2, E5 | `scripts/collab/session.sh` | Starter prompt 10.0 KB → 1.3 KB, now optional. Leftovers after two sessions: 0 worktrees, 0 branches, 0 session refs. |
+| V2 | **The branch is the marker.** Live sessions = remote `<person>/<slug>` branches; intent = `refs/sessions/<person>/<slug>` (an empty-tree commit whose message is the intent — verified on GitHub). No marker files, no person files. | E1, E5 | `COLLABORATION.md §2` | Two full sessions: **0 coordination commits on `main`** (v1: ≥ 6). |
+| V3 | **Human-only gate instead of PR ceremony.** Everything fast-forwards except `HUMAN_ONLY` globs → PR labelled `needs-human` for another collaborator; solo owner OK → `--human-ok "<name>"` + `Approved-by:` trailer. "Unsure" → `/code-review` or `flush --pr`. Cron bot moved to `optional/`, off by default. | E2 | `COLLABORATION.md §3`, `collab.conf` | Gate fails closed (main unchanged) when no PR can be opened. |
+| V4 | **One home per rule.** `COLLABORATION.md` = the rulebook (branch-protocol folded in); `CLAUDE-collab.md` = only Claude's loop; the starter prompt points, never restates. | E6 | — | 4 restatements of the git rule → 1. |
+| V5 | **Context budget + compaction.** ROADMAP status ≤ 20 lines, CONTEXT ≤ ~15 KB, compacted by the lock holder at sprint exit; the decisions-log table stays complete. `check.sh` warns past budget. `status` prints the roadmap status, so sessions needn't read all of ROADMAP. | E4 | `COLLABORATION.md §4`, `sprint-process.md`, `check.sh` | Fresh install: ≈ 7 KB always-read (v1 Oathtide: ≈ 155 KB). |
+| V6 | **SessionStart hook** → `session.sh status --hook` (live sessions, lock, flagged issues/PRs, roadmap status; never fails, ~400 chars). | E3 | `.claude/settings.json` | Ran exactly as configured; exit 0. |
+| V7 | **Handoffs → `handoff` issues** (`end --handoff "…"`), shown by `status` until picked up. | E5 | `COLLABORATION.md §5` | — |
+| V8 | **DoR-lite** for normal sprints; full template only at milestone kickoffs. | E7 | `coordination/_dor-lite.md` | 4 short tables. |
 
-Sequencing: V1 + V2 + V6 together (they change the start/end mechanics), then V3/V4, then V5/V7/V8. If Oathtide
-should run on v2 as well, that's a migration PR there (human-only files, so it needs both of you).
+Kept from v1 on purpose: worktree per session, commit → sync → push, never force `main`, the sprint lock (now
+`session.sh lock`), ADR template, triage table, FEATURES / INFRASTRUCTURE backlogs, run log, spike journals,
+milestone test gates.

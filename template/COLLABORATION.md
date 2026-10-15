@@ -1,81 +1,106 @@
 # {{PROJECT}} — Collaboration rules
 
 {{PEOPLE_AND}} build {{PROJECT}}, often at the same time, each with their own Claude Code (sometimes several
-sessions each). These rules keep concurrent work from colliding. They bind **every human and every Claude**.
+sessions each). **This file is the rulebook** for every human and every Claude. Claude's operating loop is in
+[`coordination/CLAUDE-collab.md`](coordination/CLAUDE-collab.md); the mechanics are one script,
+[`scripts/collab/session.sh`](scripts/collab/session.sh). Nothing below is restated elsewhere.
 
-Companion docs: [`coordination/starter-prompt.md`](coordination/starter-prompt.md) (how a session starts and
-ends) · [`coordination/branch-protocol.md`](coordination/branch-protocol.md) (cadence, the sprint lock) ·
-[`coordination/pr-review-protocol.md`](coordination/pr-review-protocol.md) (the review bot) ·
-[`coordination/CLAUDE-collab.md`](coordination/CLAUDE-collab.md) (Claude's standing rules).
+## 1. The golden rule
 
-## The golden rule — pull before you push
+**Commit → sync with `origin/main` → push. Never force-push `main`. Never touch other people's branches.**
+Commit first: a rebase only replays committed work, so nothing is lost. A rejected push means the remote moved —
+sync again, don't force. `session.sh flush` does exactly this, retrying until it lands. Outside a session (a
+plain clone) it's `git add -A && git commit && git pull --rebase && git push`.
 
-Always, in this exact order:
+## 2. Sessions — one worktree each, and the branch is the marker
 
-```bash
-git add -A
-git commit -m "..."
-git pull --rebase     # replay your commit on top of whatever the other pushed
-git push
-```
+| Command | Does |
+|---|---|
+| `session.sh status` | Live sessions (who, intent, unmerged commits, files touched, stale), sprint lock, flagged issues/PRs, the roadmap status, leftovers on this machine. Printed automatically at Claude session start (hook). |
+| `session.sh start <slug> "<intent>"` | Worktree `../{{PROJECT_SLUG}}-<slug>` on branch `<you>/<slug>` from `origin/main`; pushes the branch and the intent so everyone sees it. |
+| `session.sh note "<intent>"` | Update what you're doing — no commit. |
+| `session.sh save` | Push your session branch (backup / visibility) without touching `main`. |
+| `session.sh flush` | Rebase on `origin/main` and fast-forward `main` (§3). |
+| `session.sh end [--handoff "…"]` | Refuses if anything is unflushed; removes the worktree, both branches and the intent. |
+| `session.sh cleanup [--remote]` | Removes merged leftovers on this machine (`--remote`: your stale merged remote branches). |
 
-- **Commit first.** A rebase only ever replays *committed* work — it never touches uncommitted edits and never
-  silently drops a commit. Committing first is what makes the pull safe; you do **not** lose your local work.
-- `git pull --rebase` integrates the other person's pushed work and replays yours on top, keeping history
-  linear (no merge commits).
-- If the same lines were changed by both, the rebase **pauses** with conflict markers. Resolve them,
-  `git rebase --continue`, then push. Nothing is lost.
-- A **rejected push** ("updates were rejected…") is the safety net working: the remote moved ahead. Pull, don't
-  force.
-- Inside a session worktree the same rule is spelled `git fetch origin && git rebase origin/main` — see
-  [`starter-prompt.md` Step 5](coordination/starter-prompt.md). (After the branch's first `push -u`, a bare
-  `git pull --rebase` only pulls your *own* branch, not `main`.)
+- **Never work in the main checkout** while sessions may be live — every session gets its own worktree.
+- **Who's working on what is derived, not written:** the live session branches (`<person>/<slug>`) plus their
+  intent notes (`refs/sessions/<person>/<slug>`, published by `start` / `note`). No marker files, no commits on
+  `main` to say you've started or stopped.
+- The branch is a **session buffer, not a feature branch**: minutes to hours, rarely more than a day.
+- Before you touch a file another live session lists under *touching*, talk to them (or pick other work).
 
-Claude has this baked in as a standing rule — see [`coordination/CLAUDE-collab.md`](coordination/CLAUDE-collab.md).
+## 3. Getting work onto `main`
 
-## Coordinate who works where — markers
+- **Default: `session.sh flush`** after every coherent unit (task done, checks green, docs touched), before
+  stepping away for more than ~30 minutes, and at session end. `main` stays green — half-finished work stays on
+  your session branch (`session.sh save`).
+- **Unsure whether a change is safe?** Run `/code-review` on it first (a real review, in seconds), or
+  `session.sh flush --pr` to ask a human.
+- **Human-only files** (the `HUMAN_ONLY` globs in `coordination/collab.conf` — governance docs, settings,
+  scripts, ADRs, migrations{{HUMAN_ONLY_SUMMARY}}): `flush` refuses to fast-forward them and opens a PR labelled
+  `needs-human` instead. It merges when **another collaborator approves it**. When you're the only one around,
+  the project owner may OK it explicitly in chat → `flush --human-ok "<name>"` records `Approved-by: <name>` in
+  the commit.
+- An unattended review bot is optional: [`coordination/optional/pr-review-bot.md`](coordination/optional/pr-review-bot.md).
+  Set it up only when PRs regularly wait for review.
 
-Two layers, by lifetime:
+## 4. Shared docs — append, and keep them small
 
-- **`coordination/sessions/<name>-<slug>.md`** — per Claude session, ephemeral. Created when a session opens its
-  worktree (per [`coordination/starter-prompt.md`](coordination/starter-prompt.md)), deleted when the branch is
-  merged and the worktree is pruned. This is the real-time "who is touching what right now" signal. Multiple
-  concurrent sessions per person get distinct files via distinct slugs — `alice-task7.md` and
-  `alice-docs-pass.md` coexist without colliding.
-- **`coordination/<name>.md`** — per person, slow-moving narrative. Today's priorities, end-of-day handoff
-  notes, longer-running context. Touched maybe daily, not per session. Not where real-time "what I'm doing now"
-  lives — that is `sessions/`, so parallel sessions don't overwrite each other's status.
+- **`CONTEXT.md`** is the single source of truth for *what is decided*: an index plus an append-only decisions
+  log table. **`ROADMAP.md`** is the single source of truth for *where we are*: its `## Status` block.
+- **Append, don't rewrite:** new rows at the end of the decisions log, new lines at the top of the status block,
+  a single checkbox flip. Same-line rewrites are the main source of conflicts.
+- **Context budget** (everyone reads these every session): `ROADMAP.md` status ≤ 20 lines, `CONTEXT.md` ≤ ~15 KB.
+  At each sprint exit the lock holder **compacts** them — older status lines move into that sprint's section,
+  long narrative moves to design docs or an archive. `check.sh` warns when the budget is exceeded.
+- **Soft area ownership:** split by module or doc where you can; pick distinct items from the active sprint.
+- **Sync rule:** every decision or design change is written into the right doc and flushed right away, so
+  every machine gets it on its next sync.
 
-Rules for both layers:
+## 5. Handoffs
 
-- You only edit your own files (never another session's marker, never the other person's narrative file).
-  Both layers auto-merge clean as a consequence.
-- To see who's doing what right now: `ls coordination/sessions/`. Read the relevant ones; don't touch them.
-- These are courtesy signals, not locks. The only hard signal is `coordination/sprint-active.lock` — see
-  [`coordination/branch-protocol.md §4`](coordination/branch-protocol.md).
+Work that continues later (yours or someone else's) → `session.sh end --handoff "<what's done, what's next,
+gotchas>"`. That files a GitHub issue labelled `handoff`, which `status` shows to everyone until the person who
+picks it up closes it. No person files, no long narrative markers.
 
-## Keep commits small and frequent
+## 6. The sprint lock
 
-Smaller commits = smaller overlap = smaller, rarer conflicts. Push often so the other side sees your work sooner
-(and so your pull-before-push has less to replay).
+Task work needs no lock. **Sprint transitions do** (kickoff / exit / a retro that rewrites shared planning): two
+people can't both "flip ROADMAP status + check DoD + open the next sprint" safely.
 
-## Edit shared logs append-style
+- `session.sh lock take "<sprint>" "<action>"` / `session.sh lock release` / `session.sh lock show`. The lock
+  is the file `coordination/sprint-active.lock` on `main` — held when present.
+- Hold it for the ceremony only (minutes); **max 24 h** — if it stalls, release with a note.
+- **If someone else holds it:** don't touch `ROADMAP.md §Status`, `CONTEXT.md`'s decisions log or that sprint's
+  plan; work elsewhere.
+- **Stale** (>24 h, holder silent): message them first; no answer → delete the file in a commit titled
+  `coord: release stale sprint-active lock (held by <X> since <date>)`.
+- The ceremony itself: [`coordination/sprint-process.md`](coordination/sprint-process.md).
 
-`CONTEXT.md`'s decisions log, the `ROADMAP.md` status block, any shared working-order checklist — **add at the
-end or flip a single checkbox** rather than rewriting a whole block. Same-line rewrites are the main source of
-conflicts.
+## 7. Where to file new work
 
-## Soft area ownership
+| The item is… | File it as… |
+|---|---|
+| Bug / flake / tooling gap found during sprint work | GitHub Issue: `gh issue create --label followup,<area> --title … --body …` (areas: `flake` `testing` `tooling` `ci` `lint` `build` `design` `planning`). Close it with `Closes #N` in the fixing commit. |
+| A new user-facing surface that doesn't exist yet | An entry in [`FEATURES.md`](FEATURES.md) (template at the bottom; starts `stub`/`draft`). |
+| New deployment topology / infra / observability | An entry in [`INFRASTRUCTURE.md`](INFRASTRUCTURE.md). |
+| A task inside the active sprint's scope | A sub-bullet on that sprint in [`ROADMAP.md`](ROADMAP.md) (no new top-level task without a DoR ack). |
+| A load-bearing architectural decision | An ADR: copy `{{ADR_DIR}}/0000-template.md`. |
+| Work you're handing to the next session | `session.sh end --handoff "…"` (§5). |
 
-Where you can, split by area: a different module or doc each, or one working-order step at a time. The
-`ROADMAP.md` active sprint is the shared "what's next" — pick distinct items.
+Items that span two homes are filed in both and cross-linked.
 
-## Never force-push `main`
+## 8. Conflicts and mistakes
 
-Force-with-lease to your **own** session branch is fine (you're its only owner). Never force-push `main`, never
-touch other people's branches, only ever push to this repo.
+- Resolve a conflict when both intents are clear; when they aren't, **surface it to the humans** rather than guess.
+- **Own the cleanup** of your own mistakes (unflushed work someone rebased past, a stale lock, a leftover branch)
+  and say so in chat, not just in a commit.
+- Don't relitigate this file in commit messages — amend it via a PR (it's human-only) and re-ack below.
 
-## When Claude hits a conflict it can't resolve confidently
+## 9. Acknowledgements
 
-Claude resolves conflicts when both intents are clear; when they aren't, it **surfaces the conflict to you
-rather than guessing.**
+Every collaborator acks these rules by appending one line, in a commit. Append-only.
+
+{{ACK_LINES}}

@@ -173,8 +173,7 @@ intent.*
 
 ## Acknowledgements
 
-*Append-only — see `coordination/branch-protocol.md §8` for the
-pattern. Every collaborator adds their line; that flips Status from
+*Append-only — same pattern as `COLLABORATION.md §9`. Every collaborator adds their line; that flips Status from
 Proposed to Accepted.*
 
 - **<name> (YYYY-MM-DD):** *drafted | acked* — *one-line stance.

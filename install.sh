@@ -14,6 +14,7 @@
 #   --always-read "A.md,B.md"  extra docs every session must read   [none]
 #   --on-demand "TEXT"    docs read only when the task touches them [FEATURES.md, INFRASTRUCTURE.md, design / architecture docs]
 #   --toolchain "TEXT"    toolchain line for SETUP.md               [see the project README]
+#   --stale-hours N       a session with no activity for N hours is STALE     [24]
 #   --no-claude-md        don't create/append CLAUDE.md
 #   --dry-run             show what would be written, write nothing
 set -euo pipefail
@@ -22,7 +23,7 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 SRC="$HERE/template"
 TARGET= PEOPLE= PROJECT= SLUG= REPO= ADR_DIR=docs/adr MIGRATIONS_DIR=migrations/ ALWAYS= TOOLCHAIN="see the project README"
 ON_DEMAND="\`FEATURES.md\`, \`INFRASTRUCTURE.md\`, the design / architecture docs"
-CLAUDE_MD=1 DRY=0
+CLAUDE_MD=1 DRY=0 STALE_HOURS=24
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -30,8 +31,8 @@ while [ $# -gt 0 ]; do
     --slug) SLUG=$2; shift 2;; --repo) REPO=$2; shift 2;; --adr-dir) ADR_DIR=${2%/}; shift 2;;
     --migrations-dir) MIGRATIONS_DIR=$2; shift 2;; --always-read) ALWAYS=$2; shift 2;;
     --on-demand) ON_DEMAND=$2; shift 2;; --toolchain) TOOLCHAIN=$2; shift 2;;
-    --no-claude-md) CLAUDE_MD=0; shift;; --dry-run) DRY=1; shift;;
-    -h|--help) sed -n '2,20p' "$0"; exit 0;;
+    --no-claude-md) CLAUDE_MD=0; shift;; --dry-run) DRY=1; shift;; --stale-hours) STALE_HOURS=$2; shift 2;;
+    -h|--help) sed -n '2,21p' "$0"; exit 0;;
     *) echo "unknown option: $1" >&2; exit 2;;
   esac
 done
@@ -63,11 +64,12 @@ for ((i=1; i<n; i++)); do
   PEOPLE_SLUGS+="$osep\`$(lower "${P[$i]}")\`"
   ACKS+=$'\n'"- **${P[$i]} (pending):** ___"
 done
-ALWAYS_LIST= ALWAYS_COMMA= HUMAN_EXTRA= ENG_REF=
+ALWAYS_LIST= ALWAYS_COMMA= HUMAN_EXTRA= ENG_REF= ALWAYS_GLOBS= ALWAYS_SUMMARY=
 if [ -n "$ALWAYS" ]; then
   IFS=',' read -r -a A <<< "$ALWAYS"
   for f in "${A[@]}"; do f=$(printf '%s' "$f" | sed 's/^ *//; s/ *$//')
-    ALWAYS_LIST+="${ALWAYS_LIST:+, }**\`$f\`**"; ALWAYS_COMMA+=", \`$f\`"; HUMAN_EXTRA+="- \`$f\`"$'\n'; done
+    ALWAYS_LIST+="${ALWAYS_LIST:+, }**\`$f\`**"; ALWAYS_COMMA+=", \`$f\`"; HUMAN_EXTRA+="- \`$f\`"$'\n'
+    ALWAYS_GLOBS+=" $f"; ALWAYS_SUMMARY+=", \`$f\`"; done
   ENG_REF=" ($(printf '%s' "$ALWAYS_COMMA" | sed 's/^, //'))"
 fi
 
@@ -75,7 +77,7 @@ export V_PROJECT="$PROJECT" V_PROJECT_SLUG="$SLUG" V_REPO="$REPO" V_ADR_DIR="$AD
   V_MIGRATIONS_DIR="$MIGRATIONS_DIR" V_PEOPLE_AND="$PEOPLE_AND" V_PEOPLE_OR="$PEOPLE_OR" \
   V_PEOPLE_SLUGS="$PEOPLE_SLUGS" V_ACK_LINES="$ACKS" V_ALWAYS_READ_EXTRA="$ALWAYS_LIST" \
   V_ALWAYS_READ_EXTRA_COMMA="$ALWAYS_COMMA" V_HUMAN_ONLY_EXTRA="$HUMAN_EXTRA" V_ENGINEERING_REF="$ENG_REF" \
-  V_ON_DEMAND_DOCS="$ON_DEMAND" V_TOOLCHAIN="$TOOLCHAIN"
+  V_ON_DEMAND_DOCS="$ON_DEMAND" V_TOOLCHAIN="$TOOLCHAIN" V_HUMAN_ONLY_SUMMARY="$ALWAYS_SUMMARY"
 
 render() {  # render SRC_FILE > stdout
   perl -pe '
@@ -99,29 +101,28 @@ while IFS= read -r f; do
   rel=${f#"$SRC"/}
   case "$rel" in
     docs/adr/*) dest="$ADR_DIR/${rel#docs/adr/}";;
-    coordination/_person-file.md) continue;;
     *) dest=$rel;;
   esac
   case "$rel" in *.sh) put "$dest" cat "$f";; *) put "$dest" render "$f";; esac
 done < <(find "$SRC" -type f | sort)
 [ $DRY -eq 1 ] || chmod +x "$TARGET/scripts/collab/"*.sh 2>/dev/null || true
 
-# the person-file template stays in the repo as a template, plus one file per person
-put coordination/_person-file.md cat "$SRC/coordination/_person-file.md"
-for p in "${P[@]}"; do
-  put "coordination/$(lower "$p").md" env V_PERSON="$p" perl -pe 's/\{\{PERSON\}\}/$ENV{V_PERSON}/g' "$SRC/coordination/_person-file.md"
-done
 
 # ---- the install config (lets check.sh verify, and a re-install reuse the same values) ----------------------
-conf() { printf '%s\n' "# Written by Collab-template install.sh — the values the docs were rendered with." \
+MIG=${MIGRATIONS_DIR%/}
+HUMAN_ONLY="CLAUDE.md COLLABORATION.md coordination/CLAUDE-collab.md coordination/starter-prompt.md coordination/sprint-process.md coordination/collab.conf coordination/optional/* .claude/settings.json scripts/collab/* $ADR_DIR/*${MIG:+ $MIG/*}$ALWAYS_GLOBS"
+conf() { printf '%s\n' "# Written by Collab-template install.sh. session.sh and check.sh read it; edit by hand if needed." \
   "PROJECT=$PROJECT" "SLUG=$SLUG" "REPO=$REPO" "PEOPLE=$PEOPLE" "ADR_DIR=$ADR_DIR" "MIGRATIONS_DIR=$MIGRATIONS_DIR" \
-  "ALWAYS_READ=$ALWAYS" "TEMPLATE_VERSION=$(git -C "$HERE" rev-parse --short HEAD 2>/dev/null || echo unknown)"; }
+  "ALWAYS_READ=$ALWAYS" "STALE_HOURS=$STALE_HOURS" \
+  "# Changes to these paths never fast-forward main: flush opens a PR that another collaborator approves." \
+  "HUMAN_ONLY=$HUMAN_ONLY" \
+  "TEMPLATE_VERSION=$(git -C "$HERE" rev-parse --short HEAD 2>/dev/null || echo unknown)"; }
 put coordination/collab.conf conf
 
 # ---- CLAUDE.md -------------------------------------------------------------------------------------------
 claude_note=
 if [ $CLAUDE_MD -eq 1 ]; then
-  block=$'\n## Collaboration\n\nThis repo is built by several people at once. Before anything else, read and follow\n`coordination/CLAUDE-collab.md` (it starts with `coordination/starter-prompt.md`).\n\n@coordination/CLAUDE-collab.md\n'
+  block=$'\n## Collaboration\n\nSeveral people (and their Claudes) work in this repo at once. Follow coordination/CLAUDE-collab.md\n(the rules: COLLABORATION.md; the mechanics: scripts/collab/session.sh).\n\n@coordination/CLAUDE-collab.md\n'
   if [ ! -e "$TARGET/CLAUDE.md" ]; then
     written+=("CLAUDE.md")
     [ $DRY -eq 1 ] || printf '# %s — Claude project instructions\n\n<One paragraph: what this project is.>\n%s' "$PROJECT" "$block" > "$TARGET/CLAUDE.md"
@@ -149,6 +150,7 @@ Next:
        $HERE/check.sh "$TARGET"
   2. Commit + push on main:  git -C "$TARGET" add -A && git -C "$TARGET" commit -m "collab: adopt Collab-template" && git -C "$TARGET" push
   3. Create the labels:       (cd "$TARGET" && scripts/collab/labels.sh)
-  4. Every collaborator appends an ack line in coordination/branch-protocol.md §8.
-  5. Open a session with the block in coordination/starter-prompt.md.
+  4. Every collaborator, once per machine:  git config --global collab.name <name>   ($PEOPLE_SLUGS)
+     and appends an ack line in COLLABORATION.md §9.
+  5. Open Claude Code at the repo root — the SessionStart hook prints the status; then just ask for the task.
 EOF

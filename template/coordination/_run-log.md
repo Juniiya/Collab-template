@@ -20,4 +20,5 @@
 
 ## [YYYY-MM-DD HH:MM] RUN-START — kicked off autonomous run
 
-Scope frozen above. Session marker updated first (marker-first gate) before any code lands.
+Scope frozen above. Session intent set first (`session.sh note "autonomous run: …"`) so everyone sees it.
+Append entries in the same commit as the gate's work (no separate log-only commits).

@@ -28,12 +28,12 @@
 **Definition of Done**
 - [ ] All tasks merged to `main`, CI green.
 - [ ] Decisions appended to `CONTEXT.md`.
-- [ ] Inter-sprint hygiene checklist run (`coordination/sprint-process.md`).
+- [ ] Exit ceremony + compaction + hygiene checklist run (`coordination/sprint-process.md`).
 
 ## How we use this file
 
 - **One sprint at a time, in order.** Tick the boxes as you go.
 - **End each sprint with a debug / review; end each milestone with a test** against its success metric.
 - **Update the Status block** when a sprint starts or finishes — append-style (see `COLLABORATION.md`).
-- **Sprint transitions take the lock** — `coordination/branch-protocol.md §4`.
+- **Sprint transitions take the lock** — `COLLABORATION.md §6` (`session.sh lock take …`).
 - **Estimates are predictions, not commitments.** The milestone test gates are the real go/no-go.

@@ -17,7 +17,8 @@ mk planning  "1d76db" "Sprint planning / backlog triage."
 # surfaced at session start (coordination/starter-prompt.md Step 4.6)
 mk blocker   "b60205" "Blocks current work — surface to the humans before task work."
 mk urgent    "d93f0b" "Time-sensitive — surface at session start."
-# review bot (coordination/pr-review-protocol.md)
+mk handoff  "0052cc" "Work handed to the next session — close it when you pick it up."
+# PR gate + optional review bot (COLLABORATION.md §3, coordination/optional/pr-review-bot.md)
 mk needs-human      "e99695" "Needs a human decision or review; the bot skips it."
 mk ci-failing       "b60205" "CI is red on this PR."
 mk skip-auto-review "ededed" "Review bot: leave this PR alone."

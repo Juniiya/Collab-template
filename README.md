@@ -1,67 +1,79 @@
-# Collab-template
+# Collab-template — lean v2
 
-The collaboration rules from **Oathtide**, extracted so every shared project works the same way: several people,
-each with their own Claude Code (often several sessions each), on one repo, without stepping on each other.
+Plug-and-play collaboration rules for a repo where several people work at once, each with their own Claude Code
+(often several sessions each). Distilled from **Oathtide**, then made leaner ([`REVIEW.md`](REVIEW.md) has the
+measurements behind every change).
 
-What you get in a repo:
-
-- **Worktree per Claude session** + a per-session marker, flushed to `main` within minutes (trunk-based).
-- **Commit → pull --rebase → push**, never force `main`; append-only shared logs; soft area ownership.
-- A **sprint-active lock** for sprint transitions, DoR proposals with leans + acks, inter-sprint hygiene.
-- An optional **cron PR-review bot** (per claude.ai user) with a human-only file list.
-- A **triage table**: GitHub Issues (`followup`) · `FEATURES.md` · `INFRASTRUCTURE.md` · `ROADMAP.md` · ADRs.
-- Templates: ADR, DoR proposal, session marker, person file, autonomous-run log, spike journal.
-- `.claude/settings.json` with git allow-rules and force-push deny-rules; a label script.
+**How it works in one breath:** every Claude session gets its own git worktree and branch (`<you>/<slug>`), the
+branch *is* the "who's working on what" marker, work is fast-forwarded onto `main` within minutes, governance
+files need a second human, and one script does all the mechanics. A SessionStart hook shows each new session
+who else is live.
 
 ## Install into a repo
 
 ```bash
 git clone https://github.com/Juniiya/Collab-template.git
 Collab-template/install.sh --target path/to/repo --people "Juniiya,Jorn"
-#   optional: --project "Name" --slug Name --repo owner/name --adr-dir docs/adr
-#             --migrations-dir db/migrations/ --always-read "ENGINEERING.md" --on-demand "…" --toolchain "…"
-#             --no-claude-md --dry-run
+#   optional: --project "Name" --slug Name --repo owner/name --adr-dir docs/adr --migrations-dir db/migrations/
+#             --always-read "ENGINEERING.md" --on-demand "…" --toolchain "…" --stale-hours 24 --no-claude-md --dry-run
 Collab-template/check.sh path/to/repo          # 0 FAIL = plug and play
 ```
 
-The installer **never overwrites**: files that already exist are listed as skipped (merge by hand). It appends a
-`## Collaboration` block that imports `coordination/CLAUDE-collab.md` to the repo's `CLAUDE.md` (or creates
-one), creates one person file per collaborator, and records its settings in `coordination/collab.conf`.
+Then: commit + push `main`, run `scripts/collab/labels.sh`, and on each machine
+`git config --global collab.name <yourname>`. Everyone appends an ack in `COLLABORATION.md §9`. Open Claude Code
+**at the repo root** (project hooks only load there) and ask for your task.
 
-Then: fill the `<…>` slots in `CONTEXT.md` / `ROADMAP.md` / `SETUP.md`, commit + push `main`, run
-`scripts/collab/labels.sh`, have everyone ack `coordination/branch-protocol.md §8`, and start each session with
-the block in `coordination/starter-prompt.md`.
+The installer **never overwrites**: existing files are listed as skipped. It appends a `## Collaboration` block
+with `@coordination/CLAUDE-collab.md` to the repo's `CLAUDE.md` (or creates one), and writes its settings,
+including the human-only globs, to `coordination/collab.conf`.
 
-## Layout
+## Daily use — `scripts/collab/session.sh`
+
+| | |
+|---|---|
+| `status` | live sessions (who, intent, unmerged commits, files touched, STALE), sprint lock, flagged issues/PRs, roadmap status, leftovers |
+| `start <slug> "<intent>"` | worktree `../<Repo>-<slug>`, branch `<you>/<slug>` from `origin/main`, intent published |
+| `note "<intent>"` · `save` | update the intent · push the session branch without touching `main` |
+| `flush [--pr] [--human-ok "<who>"]` | rebase on `origin/main`, fast-forward `main` (retries); human-only files → PR |
+| `end [--keep] [--handoff "…"]` | refuses if unflushed; removes worktree, branches, intent; handoff → `handoff` issue |
+| `cleanup [--remote]` | removes merged leftovers on this machine (`--remote`: your stale merged remote branches) |
+| `lock show \| take "<sprint>" "<action>" \| release` | the sprint-transition lock |
+
+## What's in the box
 
 ```
-install.sh   check.sh   REVIEW.md
+install.sh  check.sh  REVIEW.md
 template/
-  CLAUDE.md block → coordination/CLAUDE-collab.md      Claude's standing rules (imported)
-  COLLABORATION.md                                     the git + marker rules (humans and Claudes)
-  coordination/starter-prompt.md                       session start → work → flush → end
-  coordination/branch-protocol.md                      cadence, handoffs, sprint-active lock, acks
-  coordination/pr-review-protocol.md                   the cron review bot
-  coordination/sprint-process.md                       cadence, hygiene checklist, milestone gate
-  coordination/_dor-template.md _session-marker.md _person-file.md _run-log.md   spikes/  sessions/
-  docs/adr/0000-template.md                            (installed to --adr-dir)
-  FEATURES.md  INFRASTRUCTURE.md                       speculative backlogs
-  CONTEXT.md  ROADMAP.md  SETUP.md                     stubs, only if the repo lacks them
-  .claude/settings.json   scripts/collab/labels.sh
+  COLLABORATION.md                    THE rulebook (git rule, sessions, flushing, docs budget, handoffs, lock, filing, acks)
+  coordination/CLAUDE-collab.md       Claude's operating loop (imported by CLAUDE.md)
+  coordination/starter-prompt.md      optional one-screen paste for sessions where the hook/import may not load
+  coordination/sprint-process.md      ceremonies, compaction, hygiene, milestone gates
+  coordination/_dor-lite.md           sprint DoR (normal sprints) · _dor-template.md (milestone kickoffs)
+  coordination/_run-log.md · spikes/  autonomous-run log · spike journals
+  coordination/optional/pr-review-bot.md   cron review bot — off by default
+  docs/adr/0000-template.md           ADR template (installed to --adr-dir)
+  FEATURES.md · INFRASTRUCTURE.md     speculative backlogs
+  CONTEXT.md · ROADMAP.md · SETUP.md  stubs (only when the repo lacks them)
+  .claude/settings.json               SessionStart hook + git allow rules + force-push deny rules
+  scripts/collab/session.sh · labels.sh
 ```
 
 ## Tested
 
-`check.sh` passes on a fresh install. The full lifecycle was run with the documented commands, verbatim,
-against a bare remote with two collaborators: worktree, marker push, a concurrent push from the other person,
-the non-fast-forward retry, flush, session end and prune. Also tested: a re-install (writes nothing, no double
-`CLAUDE.md` block), three people, an empty repo (check FAILs until `main` is pushed) and a repo with no
-remote (the installer asks for `--repo`). Not tested: macOS's bash 3.2 and Git-for-Windows bash. Both should
-work (the scripts avoid bash-4-only features), but they haven't been run there.
+The tests ran against a bare git remote with two collaborators, using only `session.sh`:
 
-## Changes vs the Oathtide original
+- **Installer and checker:** `check.sh` gives 0 FAIL both before and after the install is pushed. A re-install writes nothing. An empty repo FAILs until `main` is pushed, and a repo with no remote asks for `--repo`.
+- **Session lifecycle:** two parallel sessions both start. `status` shows each one's intent and the files it's touching. One flush lands while main moves underneath it.
+- **Guards:** the human-only gate opens a PR and leaves main unchanged; `--human-ok` lands with an `Approved-by:` trailer; a dirty tree refuses to flush.
+- **Lock and cleanup:** a second person can't take a held lock, and only the holder can release it. `end` refuses while anything is unflushed. `cleanup` removes Oathtide-style leftover worktrees and branches.
+- **Hook:** it runs exactly as `settings.json` defines it, exits 0 and stays far below the 10k-character context cap.
+- **Result:** two full sessions left **0 coordination commits on main** and nothing behind (no worktrees, branches or session refs).
+- **GitHub:** custom `refs/sessions/*` refs verified on real GitHub. The `gh` filters were run read-only against real issues and PRs.
 
-Seven bugs were fixed while extracting. They're listed in [`REVIEW.md`](REVIEW.md#bugs-fixed-in-this-template):
-the worktree `pull --rebase` no-op, the failing `branch -d` prune, labels that never existed, a hard-coded model
-name, machine paths, no force-push guard, and fresh repos being unable to start a session. `REVIEW.md` also has
-a measured critique and a proposed lean v2 that hasn't been applied yet.
+Not tested: actually creating PRs, issues or labels on GitHub (those paths fail closed and leave main unchanged); macOS bash 3.2 and Git-for-Windows bash (the scripts avoid bash-4-only features, but haven't been run there).
+
+## History
+
+- **v2 (lean)** — `session.sh` + hook, the branch as marker, solo-friendly human-only gate, one rulebook, context
+  budget, handoff issues, DoR-lite, the review bot made optional. See [`REVIEW.md`](REVIEW.md).
+- **v1** (`7e6cca2`) — the faithful extraction of Oathtide's rules with seven bugs fixed.

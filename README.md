@@ -9,19 +9,37 @@ branch *is* the "who's working on what" marker, work is fast-forwarded onto `mai
 files need a second human, and one script does all the mechanics. A SessionStart hook shows each new session
 who else is live.
 
-## Install into a repo
+## Quick start
 
-```bash
-git clone https://github.com/Juniiya/Collab-template.git
-Collab-template/install.sh --target path/to/repo --people "Juniiya,Jorn"
-#   optional: --project "Name" --slug Name --repo owner/name --adr-dir docs/adr --migrations-dir db/migrations/
-#             --always-read "ENGINEERING.md" --on-demand "…" --toolchain "…" --stale-hours 24 --no-claude-md --dry-run
-Collab-template/check.sh path/to/repo          # 0 FAIL = plug and play
-```
+### Let Claude do it
 
-Then: commit + push `main`, run `scripts/collab/labels.sh`, and on each machine
-`git config --global collab.name <yourname>`. Everyone appends an ack in `COLLABORATION.md §9`. Open Claude Code
-**at the repo root** (project hooks only load there) and ask for your task.
+- **This repo installed as a skill** (`git clone https://github.com/Juniiya/Collab-template.git
+  ~/.claude/skills/collab-template`): open Claude Code in the target repo and say
+  **"set up the collab template in this repo"**. For a teammate's new PC: **"join this collab repo"**.
+- **No skill installed:** paste this into Claude Code in the target repo:
+  > Set up https://github.com/Juniiya/Collab-template in this repo: `gh repo clone Juniiya/Collab-template`
+  > somewhere outside this repo, read its `SKILL.md` and follow it.
+
+Claude follows [`SKILL.md`](SKILL.md): it detects what it can, asks for the rest, shows a dry run, installs,
+fills the stubs, runs the checker, and **asks before** pushing, creating GitHub labels or changing your global git
+config.
+
+### By hand
+
+1. **Get the template:** `git clone https://github.com/Juniiya/Collab-template.git` (outside your project).
+2. **Preview:** `Collab-template/install.sh --target path/to/repo --people "Juniiya,Jorn" --dry-run`.
+   Optional: `--repo owner/name --adr-dir docs/adr --migrations-dir db/migrations/ --always-read "ENGINEERING.md"
+   --on-demand "…" --toolchain "…" --stale-hours 24 --project "Name" --slug Name --no-claude-md`.
+3. **Install:** the same command without `--dry-run`.
+4. **Fill the `<…>` slots** in the new `CONTEXT.md`, `ROADMAP.md` and `SETUP.md`. They're only created if the
+   repo didn't have them.
+5. **Check:** `Collab-template/check.sh path/to/repo` should report 0 FAIL. WARNs are advice.
+6. **Commit + push `main`:** `git add -A && git commit -m "collab: adopt Collab-template" && git push`.
+7. **Labels:** `scripts/collab/labels.sh` (from the repo root, needs `gh`).
+8. **Every collaborator, once per machine:** `git config --global collab.name <yourname>` (one of `--people`,
+   lowercase), then append an ack line in `COLLABORATION.md §9`.
+9. **Work:** open Claude Code **at the repo root** (project hooks only load there) and ask for your task. The
+   SessionStart hook shows who else is live, and Claude runs `session.sh start` itself.
 
 The installer **never overwrites**: existing files are listed as skipped. It appends a `## Collaboration` block
 with `@coordination/CLAUDE-collab.md` to the repo's `CLAUDE.md` (or creates one), and writes its settings,
@@ -42,7 +60,7 @@ including the human-only globs, to `coordination/collab.conf`.
 ## What's in the box
 
 ```
-install.sh  check.sh  REVIEW.md
+SKILL.md  install.sh  check.sh  REVIEW.md     (SKILL.md = how Claude sets it up for you)
 template/
   COLLABORATION.md                    THE rulebook (git rule, sessions, flushing, docs budget, handoffs, lock, filing, acks)
   coordination/CLAUDE-collab.md       Claude's operating loop (imported by CLAUDE.md)

@@ -50,6 +50,8 @@ if [ -z "$REPO" ]; then
   REPO=$(printf '%s' "$url" | sed -E 's#^(git@[^:]+:|https?://[^/]+/)##; s#\.git$##')
   [ -n "$REPO" ] || die "no origin remote — pass --repo OWNER/NAME"
 fi
+printf '%s' "$REPO" | grep -Eq '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$' \
+  || die "'$REPO' is not a GitHub OWNER/NAME (origin isn't on GitHub?) — pass --repo OWNER/NAME"
 
 # ---- derived values --------------------------------------------------------------------------------------
 IFS=',' read -r -a P <<< "$PEOPLE"
@@ -137,11 +139,15 @@ fi
 # ---- report ----------------------------------------------------------------------------------------------
 [ $DRY -eq 1 ] && echo "DRY RUN — nothing written."
 echo "Target:  $TARGET   ($PROJECT · $REPO · worktrees ../$SLUG-<slug> · people: $PEOPLE_AND)"
-echo "Written: ${#written[@]} file(s)"; for f in ${written[@]+"${written[@]}"}; do echo "  + $f"; done
+[ $DRY -eq 1 ] && verb="Would write" || verb="Written"
+echo "$verb: ${#written[@]} file(s)"; for f in ${written[@]+"${written[@]}"}; do echo "  + $f"; done
 [ -n "$claude_note" ] && echo "  ~ $claude_note"
 if [ ${#skipped[@]} -gt 0 ]; then
   echo "Skipped (already exist — merge by hand if you want the template version):"
   for f in ${skipped[@]+"${skipped[@]}"}; do echo "  = $f"; done
+  case " ${skipped[*]} " in *" .claude/settings.json "*)
+    echo "  ! your own .claude/settings.json is kept, so there's no SessionStart status hook and no force-push deny rules."
+    echo "    Merge the \"hooks\" and \"deny\" blocks from $SRC/.claude/settings.json into it to get them.";; esac
 fi
 cat <<EOF
 

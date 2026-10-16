@@ -1,18 +1,19 @@
 #!/usr/bin/env bash
 # session.sh — the collaboration mechanics, so nobody (human or Claude) does them by hand. See COLLABORATION.md.
 #
-#   session.sh start <slug> "<intent>"     new worktree ../<SLUG>-<slug> on branch <you>/<slug>, from origin/main
+#   session.sh start <slug> "<intent>"     new worktree ../<SLUG>-<slug> on branch <you>/<slug>, from origin/<BASE>
 #   session.sh note "<intent>"             change what this session says it is doing (no commit)
-#   session.sh save                        push your session branch (backup / visibility); main untouched
+#   session.sh save                        push your session branch (backup / visibility); <BASE> untouched
 #   session.sh status [--hook]             live sessions, sprint lock, flagged issues/PRs, roadmap status, leftovers
-#   session.sh flush [--pr] [--human-ok "<who>"]   rebase on origin/main, then fast-forward main (or open a PR)
+#   session.sh flush [--pr] [--human-ok "<who>"]   rebase on origin/<BASE>, then fast-forward <BASE> (or open a PR)
 #   session.sh end [--keep] [--handoff "<text>"]   check nothing is unflushed, remove worktree + branches + session ref
 #   session.sh cleanup [--remote]          remove merged leftovers on this machine (--remote: your stale merged branches)
 #   session.sh lock show | take "<sprint>" "<action>" | release
 #
 # Global option: -C <dir> runs as if started in <dir> (any checkout of the repo).
 # Live sessions are the remote branches named <person>/<slug>; their intent lives in refs/sessions/<person>/<slug>.
-# Nothing here commits to main except flush (your commits) and lock take/release (the lock file).
+# <BASE> is BASE in coordination/collab.conf (default main); no other shared branch is ever touched.
+# Nothing here commits to <BASE> except flush (your commits) and lock take/release (the lock file).
 set -euo pipefail
 
 die()  { echo "session: $*" >&2; exit 1; }
@@ -27,18 +28,23 @@ TOP=$(git rev-parse --show-toplevel)
 MAIN_ROOT=$(dirname "$(cd "$(git rev-parse --git-common-dir)" && pwd)")
 
 # ---- config (coordination/collab.conf, written by the template's install.sh) ----------------------------
-PROJECT= SLUG= REPO= PEOPLE= ADR_DIR=docs/adr MIGRATIONS_DIR= ALWAYS_READ= HUMAN_ONLY= STALE_HOURS=24
+PROJECT= SLUG= REPO= BASE=main PEOPLE= ADR_DIR=docs/adr ADR_LOG= MIGRATIONS_DIR= ALWAYS_READ= HUMAN_ONLY= STALE_HOURS=24
 CONF="$TOP/coordination/collab.conf"; [ -f "$CONF" ] || CONF="$MAIN_ROOT/coordination/collab.conf"
 if [ -f "$CONF" ]; then
   while IFS='=' read -r k v; do
-    case "$k" in PROJECT|SLUG|REPO|PEOPLE|ADR_DIR|MIGRATIONS_DIR|ALWAYS_READ|HUMAN_ONLY|STALE_HOURS) printf -v "$k" '%s' "$v";; esac
+    case "$k" in PROJECT|SLUG|REPO|BASE|PEOPLE|ADR_DIR|ADR_LOG|MIGRATIONS_DIR|ALWAYS_READ|HUMAN_ONLY|STALE_HOURS) printf -v "$k" '%s' "$v";; esac
   done < <(grep -E '^[A-Z_]+=' "$CONF")
 fi
+[ -n "$BASE" ] || BASE=main
 [ -n "$SLUG" ] || SLUG=$(basename "$MAIN_ROOT")
 [ -n "$PROJECT" ] || PROJECT=$SLUG
 
 lower() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]' | sed 's/^ *//; s/ *$//' | tr ' ' '-'; }
 people_slugs() { local IFS=','; for p in $PEOPLE; do lower "$p"; echo; done | grep -v '^$' || true; }
+is_session_branch() {  # <person>/<slug> of one of PEOPLE (any <x>/<y> when PEOPLE is unset); never BASE
+  case "$1" in "$BASE"|HEAD|*/HEAD|"") return 1;; */*) ;; *) return 1;; esac
+  [ -z "$PEOPLE" ] || people_slugs | grep -qx "${1%%/*}"
+}
 whoami_collab() {
   local n
   n=${COLLAB_NAME:-$(git config collab.name 2>/dev/null || true)}
@@ -79,9 +85,9 @@ is_human_only() {  # is_human_only <path>
   done
   return 1
 }
-is_merged() { git merge-base --is-ancestor "$1" origin/main 2>/dev/null; }
+is_merged() { git merge-base --is-ancestor "$1" origin/$BASE 2>/dev/null; }
 roadmap_status() {
-  git show origin/main:ROADMAP.md 2>/dev/null | awk '
+  git show "origin/$BASE:ROADMAP.md" 2>/dev/null | awk '
     /^## Status/ {f=1; next}  f && /^## / {exit}
     f && /<!--/ {c=1}  f && !c && NF {print}  f && /-->/ {c=0}' | head -20
 }
@@ -95,11 +101,11 @@ cmd_start() {
   local branch="$ME/$slug" wt
   wt="$(dirname "$MAIN_ROOT")/$SLUG-$slug"
   fetch || die "cannot reach origin — sessions need the remote"
-  git rev-parse --verify -q origin/main >/dev/null || die "origin/main does not exist — push main first"
+  git rev-parse --verify -q origin/$BASE >/dev/null || die "origin/$BASE does not exist — push $BASE first"
   git show-ref -q --verify "refs/heads/$branch" && die "local branch $branch exists — pick another slug (or session.sh cleanup)"
   git show-ref -q --verify "refs/remotes/origin/$branch" && die "$branch is live on origin — pick another slug"
   [ -e "$wt" ] && die "$wt already exists — pick another slug (or session.sh cleanup)"
-  git worktree add -q --no-track -b "$branch" "$wt" origin/main
+  git worktree add -q --no-track -b "$branch" "$wt" origin/$BASE
   git -C "$wt" push -q -u origin "$branch" 2>/dev/null || die "could not push $branch"
   set_intent "$branch" "$intent"
   info "started $branch — $intent"
@@ -115,7 +121,7 @@ cmd_note() {
 cmd_save() {
   in_session
   git push -q --force-with-lease origin "HEAD:refs/heads/$BRANCH" 2>/dev/null || die "could not push $BRANCH"
-  info "saved $BRANCH — $(git rev-list --count origin/main..HEAD) commit(s) ahead of main; main untouched"
+  info "saved $BRANCH — $(git rev-list --count origin/$BASE..HEAD) commit(s) ahead of $BASE; $BASE untouched"
 }
 
 cmd_status() {
@@ -127,20 +133,20 @@ cmd_status() {
   local any=0 b owner ahead intent idate tdate last now age stale files
   now=$(date +%s)
   while IFS= read -r b; do
-    case "$b" in HEAD|main|*/HEAD) continue;; */*) ;; *) continue;; esac
+    is_session_branch "$b" || continue
     any=1; owner=${b%%/*}
-    ahead=$(git rev-list --count "origin/main..origin/$b" 2>/dev/null || echo "?")
+    ahead=$(git rev-list --count "origin/$BASE..origin/$b" 2>/dev/null || echo "?")
     tdate=$(git log -1 --format=%ct "origin/$b" 2>/dev/null || echo 0)
     intent=$(git log -1 --format=%s "refs/remotes/origin-sessions/$b" 2>/dev/null || echo "(no note)")
     idate=$(git log -1 --format=%ct "refs/remotes/origin-sessions/$b" 2>/dev/null || echo 0)
     last=$(( tdate > idate ? tdate : idate )); age=$(( (now - last) / 3600 ))
     stale=""; [ "$age" -ge "$STALE_HOURS" ] && stale=" STALE(${age}h)"
-    files=$(git diff --name-only "origin/main...origin/$b" 2>/dev/null | head -4 | tr '\n' ' ' || true)
+    files=$(git diff --name-only "origin/$BASE...origin/$b" 2>/dev/null | head -4 | tr '\n' ' ' || true)
     printf '  %-28s %s · +%s unmerged%s · "%s"%s\n' "$b" "$( [ "$owner" = "$me" ] && echo "(you)" || echo "($owner)")" \
       "$ahead" "$stale" "$intent" "${files:+ · touching: $files}"
   done < <(git for-each-ref --format='%(refname:strip=3)' refs/remotes/origin/)
   [ $any -eq 1 ] || echo "  (none)"
-  local lock; lock=$(git show origin/main:coordination/sprint-active.lock 2>/dev/null | tr '\n' ' ' || true)
+  local lock; lock=$(git show origin/$BASE:coordination/sprint-active.lock 2>/dev/null | tr '\n' ' ' || true)
   echo "Sprint lock: ${lock:-free}"
   if command -v gh >/dev/null 2>&1; then
     local flagged="" gh_ok=1
@@ -184,7 +190,7 @@ leftovers() {  # prints one line per removable leftover on this machine
   local b used
   used=$(git worktree list --porcelain | sed -n 's#^branch refs/heads/##p')
   while IFS= read -r b; do
-    case "$b" in main|"") continue;; */*) ;; *) continue;; esac
+    is_session_branch "$b" || continue
     printf '%s\n' "$used" | grep -qx "$b" && continue
     git show-ref -q --verify "refs/remotes/origin/$b" && continue
     is_merged "$b" && echo "branch $b (merged, no worktree, remote gone)"
@@ -195,19 +201,19 @@ open_pr() {
   local why=$1
   git push -q --force-with-lease origin "HEAD:refs/heads/$BRANCH" 2>/dev/null || die "could not push $BRANCH"
   if ! command -v gh >/dev/null 2>&1; then
-    info "$why — pushed $BRANCH; open a PR for it by hand (gh not installed). main is unchanged."; exit 3
+    info "$why — pushed $BRANCH; open a PR for it by hand (gh not installed). $BASE is unchanged."; exit 3
   fi
   if ! with_timeout 10 gh repo view --json name >/dev/null 2>&1; then
-    info "$why — pushed $BRANCH, but gh can't reach this repo: open the PR by hand. main is unchanged."; exit 3
+    info "$why — pushed $BRANCH, but gh can't reach this repo: open the PR by hand. $BASE is unchanged."; exit 3
   fi
   local url
   url=$(gh pr view "$BRANCH" --json url,state --jq 'select(.state=="OPEN") | .url' 2>/dev/null || true)
   if [ -z "$url" ]; then
     local body
-    body="$(git log --format='- %s' origin/main..HEAD)"$'\n\n'"$why. Opened by \`session.sh flush\`."
-    url=$(gh pr create --head "$BRANCH" --base main --title "$(git log -1 --format=%s)" --body "$body" --label needs-human 2>/dev/null \
-       || gh pr create --head "$BRANCH" --base main --title "$(git log -1 --format=%s)" --body "$body" 2>/dev/null) \
-       || { info "$why — pushed $BRANCH, but the PR could not be created: open it by hand. main is unchanged."; exit 3; }
+    body="$(git log --format='- %s' origin/$BASE..HEAD)"$'\n\n'"$why. Opened by \`session.sh flush\`."
+    url=$(gh pr create --head "$BRANCH" --base "$BASE" --title "$(git log -1 --format=%s)" --body "$body" --label needs-human 2>/dev/null \
+       || gh pr create --head "$BRANCH" --base "$BASE" --title "$(git log -1 --format=%s)" --body "$body" 2>/dev/null) \
+       || { info "$why — pushed $BRANCH, but the PR could not be created: open it by hand. $BASE is unchanged."; exit 3; }
   fi
   info "$why — PR: $url"
   info "announce it; it merges when another collaborator approves (or the owner OKs it in chat → flush --human-ok \"<name>\")."
@@ -220,11 +226,11 @@ cmd_flush() {
   in_session
   [ -z "$(git status --porcelain)" ] || die "uncommitted changes — commit them first (flush only moves commits)"
   fetch || die "cannot reach origin"
-  git rebase -q origin/main || die "rebase conflict — resolve, 'git rebase --continue', then flush again (or 'git rebase --abort'). Unclear intent? Ask the human."
-  local n; n=$(git rev-list --count origin/main..HEAD)
-  if [ "$n" -eq 0 ]; then git push -q --force-with-lease origin "HEAD:refs/heads/$BRANCH" 2>/dev/null || true; info "nothing to flush (in sync with main)"; return 0; fi
+  git rebase -q origin/$BASE || die "rebase conflict — resolve, 'git rebase --continue', then flush again (or 'git rebase --abort'). Unclear intent? Ask the human."
+  local n; n=$(git rev-list --count origin/$BASE..HEAD)
+  if [ "$n" -eq 0 ]; then git push -q --force-with-lease origin "HEAD:refs/heads/$BRANCH" 2>/dev/null || true; info "nothing to flush (in sync with $BASE)"; return 0; fi
   local hits="" f
-  while IFS= read -r f; do is_human_only "$f" && hits+="$f "; done < <(git diff --name-only origin/main..HEAD)
+  while IFS= read -r f; do is_human_only "$f" && hits+="$f "; done < <(git diff --name-only origin/$BASE..HEAD)
   if [ -n "$hits" ] && [ -z "$ok_by" ]; then open_pr "human-only files changed: $hits"; fi
   [ $pr -eq 1 ] && [ -z "$ok_by" ] && open_pr "review requested"
   if [ -n "$hits" ] && [ -n "$ok_by" ]; then
@@ -232,15 +238,15 @@ cmd_flush() {
   fi
   local i
   for i in 1 2 3 4 5; do
-    if git push -q origin HEAD:main 2>/dev/null; then
+    if git push -q origin "HEAD:$BASE" 2>/dev/null; then
       git push -q --force-with-lease origin "HEAD:refs/heads/$BRANCH" 2>/dev/null || true
-      info "landed $n commit(s) on main @ $(git rev-parse --short HEAD)"; return 0
+      info "landed $n commit(s) on $BASE @ $(git rev-parse --short HEAD)"; return 0
     fi
-    info "main moved — rebasing again ($i/5)"
+    info "$BASE moved — rebasing again ($i/5)"
     fetch || die "cannot reach origin"
-    git rebase -q origin/main || die "rebase conflict — resolve, 'git rebase --continue', then flush again"
+    git rebase -q origin/$BASE || die "rebase conflict — resolve, 'git rebase --continue', then flush again"
   done
-  die "main kept moving — try flush again in a minute"
+  die "$BASE kept moving — try flush again in a minute"
 }
 
 cmd_end() {
@@ -249,11 +255,11 @@ cmd_end() {
   in_session
   [ -z "$(git status --porcelain)" ] || die "uncommitted changes — commit + flush first"
   fetch || die "cannot reach origin"
-  local n; n=$(git rev-list --count origin/main..HEAD)
-  [ "$n" -eq 0 ] || die "$n commit(s) not on main yet — flush first (an open PR? wait for it, or end --keep)"
+  local n; n=$(git rev-list --count origin/$BASE..HEAD)
+  [ "$n" -eq 0 ] || die "$n commit(s) not on $BASE yet — flush first (an open PR? wait for it, or end --keep)"
   if [ -n "$handoff" ]; then
     if command -v gh >/dev/null 2>&1 && url=$(gh issue create --label handoff --title "Handoff: $BRANCH — $(printf '%s' "$handoff" | head -1 | cut -c1-60)" \
-         --body "$handoff"$'\n\n'"Recent main: "$'\n'"$(git log --oneline -5 origin/main)" 2>/dev/null); then
+         --body "$handoff"$'\n\n'"Recent $BASE: "$'\n'"$(git log --oneline -5 origin/$BASE)" 2>/dev/null); then
       info "handoff filed: $url"
     else
       info "could not file the handoff issue — put this in the next session's prompt or ROADMAP.md:"; echo "  $handoff"
@@ -301,7 +307,8 @@ cmd_cleanup() {
       git show-ref -q --verify "refs/remotes/origin/$b" && continue
       git push -q origin --delete "refs/sessions/$b" 2>/dev/null && info "deleted orphan session note $b"
     done < <(git for-each-ref --format='%(refname:strip=3)' refs/remotes/origin-sessions/)
-    local others; others=$(git for-each-ref --format='%(refname:strip=3)' refs/remotes/origin/ | grep / | grep -v "^$ME/" | grep -v HEAD || true)
+    local others; others=$(git for-each-ref --format='%(refname:strip=3)' refs/remotes/origin/ | while IFS= read -r b; do
+      is_session_branch "$b" && [ "${b%%/*}" != "$ME" ] && echo "$b"; done || true)
     [ -n "$others" ] && info "other people's branches are theirs to clean: $(printf '%s' "$others" | tr '\n' ' ')"
   fi
   info "cleanup done"
@@ -310,18 +317,18 @@ cmd_cleanup() {
 cmd_lock() {
   local sub=${1:-show}; shift || true
   case "$sub" in
-    show) fetch || true; git show origin/main:coordination/sprint-active.lock 2>/dev/null || echo "free";;
+    show) fetch || true; git show origin/$BASE:coordination/sprint-active.lock 2>/dev/null || echo "free";;
     take)
       local sprint=${1:?usage: lock take \"<sprint>\" \"<action>\"} action=${2:?usage: lock take \"<sprint>\" \"<action>\"}
       in_session; fetch || die "cannot reach origin"
-      git show origin/main:coordination/sprint-active.lock >/dev/null 2>&1 && die "lock is held: $(git show origin/main:coordination/sprint-active.lock | tr '\n' ' ')"
+      git show origin/$BASE:coordination/sprint-active.lock >/dev/null 2>&1 && die "lock is held: $(git show origin/$BASE:coordination/sprint-active.lock | tr '\n' ' ')"
       [ -z "$(git status --porcelain)" ] || die "commit your work first"
-      git rebase -q origin/main
+      git rebase -q origin/$BASE
       printf 'Sprint: %s\nAction: %s\nHeld by: %s\nSince: %s\nNotes:\n' "$sprint" "$action" "$ME" "$(date '+%Y-%m-%d %H:%M %Z')" > coordination/sprint-active.lock
       git add coordination/sprint-active.lock && git commit -q -m "coord: take sprint-active lock — $action"
       cmd_flush;;
     release)
-      in_session; fetch || die "cannot reach origin"; git rebase -q origin/main
+      in_session; fetch || die "cannot reach origin"; git rebase -q origin/$BASE
       [ -e coordination/sprint-active.lock ] || die "the lock is not held"
       grep -q "^Held by: $ME$" coordination/sprint-active.lock || die "the lock is held by someone else: $(tr '\n' ' ' < coordination/sprint-active.lock)"
       git rm -q coordination/sprint-active.lock && git commit -q -m "coord: release sprint-active lock"
@@ -334,6 +341,6 @@ case "$CMD" in
   start) cmd_start "$@";; note) cmd_note "$@";; save) cmd_save;; flush) cmd_flush "$@";; end) cmd_end "$@";;
   cleanup) cmd_cleanup "$@";; lock) cmd_lock "$@";;
   status) if [ "${1:-}" = "--hook" ]; then cmd_status --hook 2>/dev/null || true; exit 0; else cmd_status "$@"; fi;;
-  help|-h|--help) sed -n '2,15p' "$0";;
+  help|-h|--help) sed -n '2,16p' "$0";;
   *) die "unknown command '$CMD' — try: session.sh help";;
 esac

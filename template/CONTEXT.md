@@ -22,7 +22,7 @@
 
 | Date | Decision | By | Ref |
 |---|---|---|---|
-| YYYY-MM-DD | Adopted the collaboration template (worktree-per-session, markers, flush-to-main) | {{PEOPLE_OR}} | `COLLABORATION.md` |
+| YYYY-MM-DD | Adopted the collaboration template (worktree-per-session, markers, flush-to-{{BASE}}) | {{PEOPLE_OR}} | `COLLABORATION.md` |
 
 ## 5. What's still open
 

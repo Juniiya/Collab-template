@@ -50,7 +50,7 @@ status doesn't appear, paste the block from [`coordination/starter-prompt.md`](c
 ## 6. The working rhythm (every session)
 
 - **Start:** the hook shows live sessions; Claude runs `scripts/collab/session.sh start <slug> "<intent>"`.
-- **Work:** brainstorm / design / build with Claude as normal; Claude flushes to `main` after each green unit.
+- **Work:** brainstorm / design / build with Claude as normal; Claude flushes to `{{BASE}}` after each green unit.
 - **End:** `session.sh end` removes the worktree and branches — nothing is left behind.
 - By hand, any time: `scripts/collab/session.sh status` (who's doing what), `… cleanup` (old leftovers).
 

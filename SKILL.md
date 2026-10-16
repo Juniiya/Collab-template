@@ -1,6 +1,6 @@
 ---
 name: collab-template
-description: Set up (or join) the Collab-template collaboration rules in a git repo — worktree-per-session, the branch as the "who's working" marker, fast-forward to main, human-only gate, SessionStart status hook, scripts/collab/session.sh. Use when the user says "set up the collab template", "make this repo collaborative", "add Collab-template", "onboard <person> to this repo", "join this collab repo" or points at github.com/Juniiya/Collab-template. Not for starting a normal work session in a repo that already has it — that's coordination/CLAUDE-collab.md.
+description: Set up (or join) the Collab-template collaboration rules in a git repo — worktree-per-session, the branch as the "who's working" marker, fast-forward to main (or a --base branch such as develop), human-only gate, SessionStart status hook, scripts/collab/session.sh. Use when the user says "set up the collab template", "make this repo collaborative", "add Collab-template", "onboard <person> to this repo", "join this collab repo" or points at github.com/Juniiya/Collab-template. Not for starting a normal work session in a repo that already has it — that's coordination/CLAUDE-collab.md.
 ---
 
 # Collab-template — set it up for the user
@@ -23,8 +23,10 @@ current directory unless the user named another; confirm it with `git -C TARGET 
 1. **Preflight (read-only):**
    - `git -C TARGET status --short`. Uncommitted changes → ask whether to commit them first. The install should
      be its own commit.
-   - The branch must be `main` (the template assumes `main`). `git remote get-url origin` must work, or you need
-     `--repo`.
+   - Find the **base branch**: the one the team integrates on (default `main`). If the repo's docs say work goes
+     to another branch first (e.g. `develop`, with `main` = production), use `--base <that>`; then `main` becomes
+     release-only (rules + deny rules). Install on a branch cut from the base. `git remote get-url origin` must
+     work, or you need `--repo`.
    - `ls TARGET/coordination/sessions/*.md` → old v1 marker files. Mention them and offer to delete them in the
      install commit.
    - Note which of these already exist: `COLLABORATION.md`, `CONTEXT.md`, `ROADMAP.md`, `SETUP.md`, `FEATURES.md`,
@@ -32,7 +34,8 @@ current directory unless the user named another; confirm it with `git -C TARGET 
 2. **Derive the options** before asking anything:
    - `--repo`: parsed from origin automatically. Only pass it if there's no GitHub origin.
    - `--adr-dir`: look for an existing ADR folder (`docs/adr`, `docs/adrs`, `adr`, `adrs`, `domain-design/adrs`,
-     `doc/architecture/decisions`). Default `docs/adr`.
+     `doc/architecture/decisions`). Default `docs/adr`. If the repo keeps decisions in one file instead
+     (`docs/DECISION_LOG.md`, `DECISIONS.md`), use `--adr-log <file>`.
    - `--migrations-dir`: look for `migrations/`, `db/migrations/`, `prisma/migrations/`, `*/src/db/migrations/`,
      `supabase/migrations/`. Default `migrations/`.
    - `--always-read`: engineering-rules docs every session must read before coding (`ENGINEERING.md`,
@@ -56,8 +59,9 @@ current directory unless the user named another; confirm it with `git -C TARGET 
 7. **Check:** `TPL/check.sh TARGET`. Fix every FAIL (re-run until 0 FAIL). Read the WARNs to the user in one line
    each. Some are expected: missing labels (step 8), and `collab.name` not set yet (step 8).
 8. **Ask before anything outward or global.** One confirmation listing all three:
-   - commit + push `main` (`git add -A && git commit -m "collab: adopt Collab-template" && git push`, plus the
-     attribution trailer your session specifies),
+   - commit + push the base branch (`git add -A && git commit -m "collab: adopt Collab-template" && git push`, plus
+     the attribution trailer your session specifies), or, if the repo's docs say changes reach the base through
+     PRs, push a branch and open a PR into the base,
    - create the GitHub labels (`scripts/collab/labels.sh` in TARGET),
    - set this machine's name (`git config --global collab.name <name>`).
    Do only the parts the user OKs.

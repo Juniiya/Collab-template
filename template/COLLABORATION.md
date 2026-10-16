@@ -7,7 +7,8 @@ sessions each). **This file is the rulebook** for every human and every Claude. 
 
 ## 1. The golden rule
 
-**Commit → sync with `origin/main` → push. Never force-push `main`. Never touch other people's branches.**
+**Commit → sync with `origin/{{BASE}}` → push. Never force-push `{{BASE}}`. Never touch other people's branches.**
+{{RELEASE_RULE}}
 Commit first: a rebase only replays committed work, so nothing is lost. A rejected push means the remote moved —
 sync again, don't force. `session.sh flush` does exactly this, retrying until it lands. Outside a session (a
 plain clone) it's `git add -A && git commit && git pull --rebase && git push`.
@@ -17,24 +18,24 @@ plain clone) it's `git add -A && git commit && git pull --rebase && git push`.
 | Command | Does |
 |---|---|
 | `session.sh status` | Live sessions (who, intent, unmerged commits, files touched, stale), sprint lock, flagged issues/PRs, the roadmap status, leftovers on this machine. Printed automatically at Claude session start (hook). |
-| `session.sh start <slug> "<intent>"` | Worktree `../{{PROJECT_SLUG}}-<slug>` on branch `<you>/<slug>` from `origin/main`; pushes the branch and the intent so everyone sees it. |
+| `session.sh start <slug> "<intent>"` | Worktree `../{{PROJECT_SLUG}}-<slug>` on branch `<you>/<slug>` from `origin/{{BASE}}`; pushes the branch and the intent so everyone sees it. |
 | `session.sh note "<intent>"` | Update what you're doing — no commit. |
-| `session.sh save` | Push your session branch (backup / visibility) without touching `main`. |
-| `session.sh flush` | Rebase on `origin/main` and fast-forward `main` (§3). |
+| `session.sh save` | Push your session branch (backup / visibility) without touching `{{BASE}}`. |
+| `session.sh flush` | Rebase on `origin/{{BASE}}` and fast-forward `{{BASE}}` (§3). |
 | `session.sh end [--handoff "…"]` | Refuses if anything is unflushed; removes the worktree, both branches and the intent. |
 | `session.sh cleanup [--remote]` | Removes merged leftovers on this machine (`--remote`: your stale merged remote branches). |
 
 - **Never work in the main checkout** while sessions may be live — every session gets its own worktree.
 - **Who's working on what is derived, not written:** the live session branches (`<person>/<slug>`) plus their
   intent notes (`refs/sessions/<person>/<slug>`, published by `start` / `note`). No marker files, no commits on
-  `main` to say you've started or stopped.
+  `{{BASE}}` to say you've started or stopped.
 - The branch is a **session buffer, not a feature branch**: minutes to hours, rarely more than a day.
 - Before you touch a file another live session lists under *touching*, talk to them (or pick other work).
 
-## 3. Getting work onto `main`
+## 3. Getting work onto `{{BASE}}`
 
 - **Default: `session.sh flush`** after every coherent unit (task done, checks green, docs touched), before
-  stepping away for more than ~30 minutes, and at session end. `main` stays green — half-finished work stays on
+  stepping away for more than ~30 minutes, and at session end. `{{BASE}}` stays green — half-finished work stays on
   your session branch (`session.sh save`).
 - **Unsure whether a change is safe?** Run `/code-review` on it first (a real review, in seconds), or
   `session.sh flush --pr` to ask a human.
@@ -71,7 +72,7 @@ Task work needs no lock. **Sprint transitions do** (kickoff / exit / a retro tha
 people can't both "flip ROADMAP status + check DoD + open the next sprint" safely.
 
 - `session.sh lock take "<sprint>" "<action>"` / `session.sh lock release` / `session.sh lock show`. The lock
-  is the file `coordination/sprint-active.lock` on `main` — held when present.
+  is the file `coordination/sprint-active.lock` on `{{BASE}}` — held when present.
 - Hold it for the ceremony only (minutes); **max 24 h** — if it stalls, release with a note.
 - **If someone else holds it:** don't touch `ROADMAP.md §Status`, `CONTEXT.md`'s decisions log or that sprint's
   plan; work elsewhere.
@@ -87,7 +88,7 @@ people can't both "flip ROADMAP status + check DoD + open the next sprint" safel
 | A new user-facing surface that doesn't exist yet | An entry in [`FEATURES.md`](FEATURES.md) (template at the bottom; starts `stub`/`draft`). |
 | New deployment topology / infra / observability | An entry in [`INFRASTRUCTURE.md`](INFRASTRUCTURE.md). |
 | A task inside the active sprint's scope | A sub-bullet on that sprint in [`ROADMAP.md`](ROADMAP.md) (no new top-level task without a DoR ack). |
-| A load-bearing architectural decision | An ADR: copy `{{ADR_DIR}}/0000-template.md`. |
+| A load-bearing architectural decision | {{ADR_HOWTO}} |
 | Work you're handing to the next session | `session.sh end --handoff "…"` (§5). |
 
 Items that span two homes are filed in both and cross-linked.

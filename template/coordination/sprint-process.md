@@ -27,7 +27,7 @@
 
 ## Inter-sprint hygiene checklist
 
-- [ ] Everything flushed to `main`; CI green.
+- [ ] Everything flushed to `{{BASE}}`; CI green.
 - [ ] Decisions appended to `CONTEXT.md`; `ROADMAP.md §Status` flipped; compaction done.
 - [ ] `session.sh status` shows no stale sessions of yours; `session.sh cleanup --remote` run on each machine.
 - [ ] Open `handoff` issues either picked up or carried into the next DoR.

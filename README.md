@@ -28,13 +28,19 @@ config.
 
 1. **Get the template:** `git clone https://github.com/Juniiya/Collab-template.git` (outside your project).
 2. **Preview:** `Collab-template/install.sh --target path/to/repo --people "Juniiya,Jorn" --dry-run`.
-   Optional: `--repo owner/name --adr-dir docs/adr --migrations-dir db/migrations/ --always-read "ENGINEERING.md"
-   --on-demand "…" --toolchain "…" --stale-hours 24 --project "Name" --slug Name --no-claude-md`.
+   Optional: `--repo owner/name --base main --adr-dir docs/adr --adr-log docs/DECISION_LOG.md
+   --migrations-dir db/migrations/ --always-read "ENGINEERING.md" --on-demand "…" --toolchain "…" --stale-hours 24
+   --project "Name" --slug Name --no-claude-md`.
+   - **`--base BRANCH`** (default `main`): the branch sessions start from and flush to. Use it when the team
+     integrates on another branch, e.g. `develop` with `main` as the production release. Any base other than
+     `main` makes `main` release-only: the rules say so, and `.claude/settings.json` denies Claude's pushes to it.
+   - **`--adr-log FILE`**: the repo already keeps decisions in one file (e.g. `docs/DECISION_LOG.md`). The docs
+     point there instead of an ADR folder, no `0000-template.md` is installed, and the file is human-only.
 3. **Install:** the same command without `--dry-run`.
 4. **Fill the `<…>` slots** in the new `CONTEXT.md`, `ROADMAP.md` and `SETUP.md`. They're only created if the
    repo didn't have them.
 5. **Check:** `Collab-template/check.sh path/to/repo` should report 0 FAIL. WARNs are advice.
-6. **Commit + push `main`:** `git add -A && git commit -m "collab: adopt Collab-template" && git push`.
+6. **Commit + push the base branch (`main` unless `--base`):** `git add -A && git commit -m "collab: adopt Collab-template" && git push`.
 7. **Labels:** `scripts/collab/labels.sh` (from the repo root, needs `gh`).
 8. **Every collaborator, once per machine:** `git config --global collab.name <yourname>` (one of `--people`,
    lowercase), then append an ack line in `COLLABORATION.md §9`.
@@ -86,6 +92,7 @@ The tests ran against a bare git remote with two collaborators, using only `sess
 - **Lock and cleanup:** a second person can't take a held lock, and only the holder can release it. `end` refuses while anything is unflushed. `cleanup` removes Oathtide-style leftover worktrees and branches.
 - **Hook:** it runs exactly as `settings.json` defines it, exits 0 and stays far below the 10k-character context cap.
 - **Result:** two full sessions left **0 coordination commits on main** and nothing behind (no worktrees, branches or session refs).
+- **`--base develop` + `--adr-log`:** `flush` lands on `develop` and `main` never moves; a decision-log change takes the PR path; `status` ignores non-session branches such as `codex/…` or `feature/…`; `check.sh` 0 FAIL. A default install renders the same docs as before the option existed.
 - **GitHub:** custom `refs/sessions/*` refs verified on real GitHub. The `gh` filters were run read-only against real issues and PRs.
 
 Not tested: actually creating PRs, issues or labels on GitHub (those paths fail closed and leave main unchanged); macOS bash 3.2 and Git-for-Windows bash (the scripts avoid bash-4-only features, but haven't been run there).

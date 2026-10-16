@@ -41,10 +41,13 @@ done
 echo "== config (coordination/collab.conf)"
 CONF="$T/coordination/collab.conf"
 val() { sed -n "s/^$1=//p" "$CONF" 2>/dev/null | head -1; }
+BASE=$(val BASE); BASE=${BASE:-main}
 if [ -f "$CONF" ]; then
   [ -n "$(val PEOPLE)" ] && ok "PEOPLE=$(val PEOPLE)" || fail "collab.conf has no PEOPLE"
   [ -n "$(val HUMAN_ONLY)" ] && ok "HUMAN_ONLY has $(val HUMAN_ONLY | wc -w | tr -d ' ') glob(s)" || warn "HUMAN_ONLY is empty — flush will fast-forward every change"
-  ADR=$(val ADR_DIR); [ -f "$T/$ADR/0000-template.md" ] && ok "ADR template in $ADR/" || fail "no $ADR/0000-template.md"
+  ok "base branch: $BASE"
+  if [ -n "$(val ADR_LOG)" ]; then ADR=$(val ADR_LOG); [ -f "$T/$ADR" ] && ok "ADRs go in the decision log $ADR" || fail "no $ADR (ADR_LOG)"
+  else ADR=$(val ADR_DIR); [ -f "$T/$ADR/0000-template.md" ] && ok "ADR template in $ADR/" || fail "no $ADR/0000-template.md"; fi
   IFS=',' read -r -a A <<< "$(val ALWAYS_READ)"
   for f in ${A[@]+"${A[@]}"}; do f=$(printf '%s' "$f" | sed 's/^ *//; s/ *$//'); [ -z "$f" ] && continue
     [ -e "$T/$f" ] && ok "always-read doc $f exists" || warn "always-read doc $f does not exist yet (sessions are told to read it)"; done
@@ -68,14 +71,18 @@ if [ -f "$T/.claude/settings.json" ]; then
   grep -q 'session.sh status --hook' "$T/.claude/settings.json" && ok "SessionStart hook prints the status" \
     || warn "no SessionStart hook — sessions won't see who else is working until they run session.sh status"
   grep -q '"deny"' "$T/.claude/settings.json" && ok "force-push deny rules present" \
-    || warn "no deny rules — force-push to main is not blocked"
+    || warn "no deny rules — force-push to $BASE is not blocked"
+  if [ "$BASE" != main ]; then
+    grep -q 'git push \* main)' "$T/.claude/settings.json" && ok "pushes to main are denied (base is $BASE)" \
+      || fail "base is $BASE but .claude/settings.json does not deny pushes to main"
+  fi
 else
   warn "no .claude/settings.json (no hook, and Claude will prompt for every git command)"
 fi
 
 echo "== git + identity"
-if git -C "$T" rev-parse --verify -q origin/main >/dev/null; then ok "origin/main exists (sessions branch from it)"
-else fail "no origin/main — commit + push the install first ('session.sh start' branches from origin/main)"; fi
+if git -C "$T" rev-parse --verify -q "origin/$BASE" >/dev/null; then ok "origin/$BASE exists (sessions branch from it)"
+else fail "no origin/$BASE — commit + push the install first ('session.sh start' branches from origin/$BASE)"; fi
 name=$(git -C "$T" config collab.name 2>/dev/null || git -C "$T" config user.name 2>/dev/null | awk '{print $1}')
 name=$(printf '%s' "$name" | tr '[:upper:]' '[:lower:]')
 slugs=$(val PEOPLE | tr ',' '\n' | sed 's/^ *//; s/ *$//' | tr '[:upper:]' '[:lower:]' | tr ' ' '-')

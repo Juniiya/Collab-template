@@ -2,8 +2,8 @@
 
 > **The speculative infrastructure backlog.** Ideas for deployment topology, container architecture, service
 > boundaries and operational stacks the project *might* build — but isn't yet planning. The infra twin of
-> [`FEATURES.md`](FEATURES.md): speculation matures here, then graduates to a locked commitment (an ADR under
-> `{{ADR_DIR}}/`, optionally summarised in the architecture doc) when a sprint pencils it in.
+> [`FEATURES.md`](FEATURES.md): speculation matures here, then graduates to a locked commitment (an ADR {{ADR_PREP}}
+> {{ADR_LOC}}, optionally summarised in the architecture doc) when a sprint pencils it in.
 
 ## How this file works
 

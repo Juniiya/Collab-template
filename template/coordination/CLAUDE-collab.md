@@ -15,7 +15,7 @@
 
 **Work**
 - Commit small. `S flush` after every coherent, green unit (and before a long pause). `S note "<intent>"` when
-  your scope shifts. Half-done work: `S save`, never onto `main`.
+  your scope shifts. Half-done work: `S save`, never onto `{{BASE}}`.
 - Unsure a change is safe → run `/code-review` first, or `S flush --pr`.
 - `flush` exits 3 when it opened a PR (human-only files, or `--pr`): **announce it in your reply** — URL, one-line
   summary, the review depth you'd like. Use `--human-ok "<name>"` **only** after that human explicitly OK'd this
@@ -30,7 +30,7 @@
 
 **Standing permissions and conventions**
 - **Push authorisation:** the repo owners have durably authorised pushing to this repo (session branches and
-  fast-forwards of `main` via `S flush`) — don't re-ask each time. Never force-push `main`. *(Delete this
+  fast-forwards of `{{BASE}}` via `S flush`) — don't re-ask each time. Never force-push `{{BASE}}`. *(Delete this
   bullet if your team wants Claude to ask before every push.)*
 - Commit messages end with the `Co-Authored-By:` trailer your Claude Code session specifies.
 - Locked decisions in `CONTEXT.md` are not relitigated without the humans.

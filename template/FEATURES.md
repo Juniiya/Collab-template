@@ -12,7 +12,7 @@
     label](https://github.com/{{REPO}}/issues?q=label%3Afollowup). Those are "fix this thing the code already
     has"; this file is "consider adding a thing the code doesn't have".
   - **Planned work** → a [`ROADMAP.md`](ROADMAP.md) sprint slot.
-  - **Architectural commitments** → an ADR under `{{ADR_DIR}}/`.
+  - **Architectural commitments** → an ADR {{ADR_PREP}} {{ADR_LOC}}.
   - **Locked design decisions** → [`CONTEXT.md`](CONTEXT.md).
 - **Graduation path:** when an entry becomes scheduled work, link it from a `ROADMAP.md` sprint (and an ADR if
   architectural), then flip it to **`accepted`** so it stays as historical rationale. Entries we rule out get

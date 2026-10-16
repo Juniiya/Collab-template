@@ -11,7 +11,7 @@ between human work sessions.
 
 ## Why this exists
 
-The default flush path is a fast-forward of `main` (`session.sh flush`). Human-only files and `flush --pr`
+The default flush path is a fast-forward of `{{BASE}}` (`session.sh flush`). Human-only files and `flush --pr`
 changes go through a PR instead ([`COLLABORATION.md §3`](../../COLLABORATION.md)). PRs need someone to review and process them — otherwise the queue
 grows and either work stalls or gets merged sloppily.
 
@@ -44,7 +44,7 @@ When a session finds no bot for this user, it creates one with this configuratio
 
   ```
   Wake up against https://github.com/{{REPO}}. Read
-  coordination/optional/pr-review-bot.md on main and follow its per-PR
+  coordination/optional/pr-review-bot.md on {{BASE}} and follow its per-PR
   decision tree for every open PR (drafts excluded).
 
   On first run only, create labels needs-human, ci-failing,

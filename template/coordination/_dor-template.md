@@ -3,7 +3,7 @@
 > **<Filer>'s draft for the Sprint <N> — <Sprint name> —
 > Definition of Ready conversation.** Same shape as every prior
 > `s<N>-dor-proposal.md`; lands as a *proposal*
-> on `main` before the `coordination/sprint-active.lock` is taken for
+> on `{{BASE}}` before the `coordination/sprint-active.lock` is taken for
 > kickoff, so we can converge OOB and the actual kickoff ceremony is
 > short.
 >

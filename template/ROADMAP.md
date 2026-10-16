@@ -26,7 +26,7 @@
 - [ ] 1. <task> — <owner>
 
 **Definition of Done**
-- [ ] All tasks merged to `main`, CI green.
+- [ ] All tasks merged to `{{BASE}}`, CI green.
 - [ ] Decisions appended to `CONTEXT.md`.
 - [ ] Exit ceremony + compaction + hygiene checklist run (`coordination/sprint-process.md`).
 

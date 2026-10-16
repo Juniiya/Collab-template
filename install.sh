@@ -68,7 +68,7 @@ lower() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]' | tr ' ' '-'; }
 PEOPLE_AND=${P[0]}; PEOPLE_OR=${P[0]}; PEOPLE_SLUGS="\`$(lower "${P[0]}")\`"; ACKS="- **${P[0]} (pending):** ___"
 for ((i=1; i<n; i++)); do
   sep=", "; [ $i -eq $((n-1)) ] && sep=" and "
-  PEOPLE_AND+="$sep${P[$i]}"; PEOPLE_OR+=" | ${P[$i]}"
+  PEOPLE_AND+="$sep${P[$i]}"; PEOPLE_OR+=" / ${P[$i]}"
   osep=", "; [ $i -eq $((n-1)) ] && osep=" or "
   PEOPLE_SLUGS+="$osep\`$(lower "${P[$i]}")\`"
   ACKS+=$'\n'"- **${P[$i]} (pending):** ___"
